@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Remote</title>
+<style>
+:root{color-scheme:dark;--bg:#191320;--panel:#2a2035;--line:#45364f;--ink:#f7f0f4;--dim:#bfaec4;--hot:#ff7a59;--on:#24120d}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+main{max-width:520px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(128px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+h1{font-size:26px;line-height:1.1;margin:0;overflow-wrap:anywhere}
+h2{font-size:15px;font-weight:600;color:var(--dim);margin:26px 0 10px}
+p{margin:0}.dim{color:var(--dim);font-size:15px}
+button{font:inherit;font-weight:600;color:var(--ink);background:var(--panel);border:0;border-radius:14px;min-height:48px;padding:0 18px;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button[aria-pressed=true],.main{background:var(--hot);color:var(--on)}
+button:disabled{opacity:.45}
+.ch{margin-bottom:18px}.ch div{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font-weight:600}
+.ch output{font-size:26px;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:76px;margin:0;border-radius:20px;overflow:hidden;touch-action:pan-y;background:linear-gradient(90deg,var(--hot) var(--p,0%),var(--panel) var(--p,0%))}
+.small input[type=range]{height:52px;border-radius:16px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:76px;background:linear-gradient(var(--ink),var(--ink)) center/4px 40% no-repeat}
+input[type=range]::-moz-range-thumb{width:4px;height:40px;border:0;background:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.grid button{padding:0 6px}
+#toggles{display:flex;flex-wrap:wrap;gap:10px}
+label.row{display:flex;align-items:center;gap:12px;min-height:48px}label.row input{width:24px;height:24px;accent-color:var(--hot);flex:none}
+#msg{background:var(--panel);border-radius:14px;padding:12px 14px;margin-bottom:18px}#msg:empty{display:none}
+#start .main{width:100%;min-height:60px;font-size:18px;margin:20px 0 10px}#start .alt{width:100%}
+ul{padding-left:20px;margin:22px 0 0;color:var(--dim);font-size:15px}li{margin-bottom:8px}
+#bar{position:fixed;inset:auto 0 0;padding:14px 18px calc(14px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+#bar button{display:block;width:100%;max-width:484px;margin:auto;min-height:72px;font-size:24px;background:var(--ink);color:var(--bg)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="name">Remote</h1><button id="off" hidden>Disconnect</button></header>
+  <p id="msg" role="status"></p>
+
+  <section id="start">
+    <p>Turn the device on, then connect.</p>
+    <button class="main" id="go">Connect</button>
+    <button class="alt" id="any">Can't see it? Show everything nearby</button>
+    <ul>
+      <li>Force-quit the official app first. Only one app can hold the connection.</li>
+      <li>Its name usually starts with “J-”.</li>
+      <li>Nothing is recorded or sent anywhere. It stays between this phone and the device.</li>
+    </ul>
+  </section>
+
+  <section id="ctl" hidden>
+    <div id="chs"></div>
+    <div id="toggles"></div>
+    <h2>Pattern</h2>
+    <div class="grid" id="pats"></div>
+    <div id="speedbox" class="ch small" style="margin-top:18px" hidden>
+      <div><label for="speed">Pattern speed</label></div>
+      <input type="range" id="speed" min="0" max="100" value="40">
+    </div>
+    <h2>Options</h2>
+    <label class="row"><input type="checkbox" id="hide" checked> Stop when I leave this screen</label>
+    <label class="row" id="allrow"><input type="checkbox" id="all"> Show every motor control</label>
+    <p class="dim">Turn on the second one if a motor has no slider. Extra sliders may do nothing.</p>
+  </section>
+</main>
+<div id="bar" hidden><button id="stop">Stop</button></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SERVICE = '0000ffa0-0000-1000-8000-00805f9b34fb';
+const TX      = '0000ffa1-0000-1000-8000-00805f9b34fb';
+
+// Controls per model. Letter = kind, number = slot, ":n" = number of levels.
+// Anything not listed is "v0".
+const MODELS = {
+  "v0 l6":"Rainbow Peacock","o0 v2":"Petalwish2 Pathfinder3 Pinhead AuroraII","v0 r1 c4:3":"VortexTongue",
+  "v0 v1 o2 h6":"VibSiren VBarbie2t","r0 c4:7":"Mysticolor","v0 o2":"VividWings Perseus Pixel","r0 c4:2":"Mariner",
+  "v0 c4:5":"MarsLion MarsLion2","o0":"Pul Mars Martino","v0 o2 h6":"DukeDazzle2","v0 c4:9":"Myrna","v0 v2":"Vase2",
+  "r0 v1":"Pearlconch PearlconchL Morningbuds2 Pipes Punch",
+  "v0 r1":"Piet2 Panther PetiteRose Verax2 Viele3 Torque Victor Pyro Phantom",
+  "v0 c5:9 h6":"MoonHorn Mace2","v0 c5:7 h6":"Mecha","v0 c5:5":"Lagoon LACH",
+  "v0 v1":"VibTrefoil VibRipple Verax VelvetRabbit VioletVine Veemy Torin Royaleye Vince Troi Tanmouth Vortus Thelma Tauros",
+  "o0 v1":"Firedragon Pathfinder2 Pathfinder Euphoric2 Rhythmic4 Flamewing Fabledragon Faunus Pau Petalwish3 Marcela Dodge Rosethorn2 Veeva2",
+  "o0 v1 v2":"Dina Punisher","v0 v1 o2":"Vbarbie3f VibSiren2 Vase Vigo Pak","v0 v1 v2 h6":"CHERLY2c",
+  "v0 r1 c5:5":"ROSEBUD","v0 r1 c5:3":"Virtuoso2 VortexTongue2","o0 v1 h6":"Dyllis Dallin Jason Daquan",
+  "v0 o1":"VividPulse Palmyra Pyt Pogo","v0 o1 v2 h6":"Viball","v0 v1 v2":"Vortex2s Verax4","v0 v1 h6":"VBarbiep Vbarbie",
+  "v0 c5:9":"Marshal","v0 o1 h6":"Xylia","r0 c5:5":"Maiden","v0 r1 o2":"Vita","o0 v2 c5:9":"Markel","r0 o1":"Mighty",
+  "o3":"Ringstar RapidTwist2","v0 r3 c4:4":"RoseLin","r0 v2 v3":"Viele","o3 c4:7":"MowgliII MartinoIII","r2 c4:1":"Virtuoso",
+  "v1 c5:9 h6":"Melody","o0 h6":"Maelstrom","r0 v3 c5:7":"Mirage3","v0 o1 c4:7":"MaxSensr","o0 v1 h5":"Diego",
+  "v0 r1 c4:7":"RoseVore","r0 v1 v2":"VeeLips","o1 v2":"RoseStar","v0 c5:10":"Mystor","v0 c5:7":"MutantX",
+  "r0 c4:9":"Marino","o0 v2 h6":"Poptint"
+};
+const LABEL = {v:'Vibration', r:'Rotation', o:'Thrust', c:'Suction / squeeze', h:'Heat', l:'Light'};
+
+// Each takes time in cycles and returns 0..1, which scales the slider level.
+const PATTERNS = {
+  Steady: null,
+  Wave:  t => .15 + .85 * (.5 - .5 * Math.cos(t * 2 * Math.PI)),
+  Pulse: t => t % 1 < .5 ? 1 : 0,
+  Build: t => .1 + .9 * (t / 3 % 1),
+  Beat:  t => { const x = t % 1; return x < .15 || (x > .3 && x < .45) ? 1 : .1; },
+  Drift: t => .55 + .25 * Math.sin(t * 2.1) + .2 * Math.sin(t * 5.3 + 1)
+};
+
+let device, tx, feats = [], level = {}, pattern = 'Steady', phase = 0, last = 0, timer, lock;
+let sending = false;
+const queue = new Map();            // newest command of each kind wins, so nothing piles up
+
+const say = t => $('msg').textContent = t;
+
+// ---- Bluetooth ----
+async function connect(everything) {
+  if (!navigator.bluetooth) {
+    say('This browser can’t use Bluetooth. On iPhone, open this page in the free Bluefy app instead.');
+    return;
+  }
+  $('go').disabled = $('any').disabled = true;
+  try {
+    say('');
+    const d = await navigator.bluetooth.requestDevice(everything
+      ? {acceptAllDevices: true, optionalServices: [SERVICE]}
+      : {filters: [{namePrefix: 'J-'}, {namePrefix: 'JOY'}], optionalServices: [SERVICE]});
+    say('Connecting…');
+    if (device) device.removeEventListener('gattserverdisconnected', lost);
+    device = d;
+    const gatt = await d.gatt.connect();
+    const service = await gatt.getPrimaryService(SERVICE);
+    tx = await service.getCharacteristic(TX);
+    d.addEventListener('gattserverdisconnected', lost);
+    queue.clear();
+    open();
+  } catch (e) {
+    tx = null;
+    try { device?.gatt.disconnect(); } catch {}
+    const cancelled = e?.name === 'NotFoundError' && /cancel|chooser/i.test(e.message);
+    say(cancelled ? '' : 'Couldn’t connect. Check it’s on and the official app is fully closed, then try again. (' + (e?.message || e) + ')');
+  }
+  $('go').disabled = $('any').disabled = false;
+}
+
+async function write(bytes) {
+  const data = new Uint8Array(bytes);
+  if (tx.writeValueWithoutResponse) return tx.writeValueWithoutResponse(data);
+  return tx.writeValue(data);
+}
+
+async function flush() {
+  if (sending) return;
+  sending = true;
+  let fails = 0;
+  while (queue.size && tx) {
+    const [key, bytes] = queue.entries().next().value;
+    queue.delete(key);
+    try { await write(bytes); fails = 0; }
+    catch (e) {
+      if (!queue.has(key)) queue.set(key, bytes);
+      if (++fails > 4) { queue.clear(); say('The device isn’t responding. Use its own power button to turn it off.'); break; }
+    }
+    await new Promise(r => setTimeout(r, 40));
+  }
+  sending = false;
+}
+const send = (key, bytes) => { if (tx) { queue.set(key, bytes); flush(); } };
+
+function lost() {
+  if (!tx) return;
+  tx = null; queue.clear(); reset();
+  show(false);
+  say('Connection lost. If it’s still running, use its own power button.');
+}
+
+// ---- Commands ----
+const MOTOR = f => 'vro'.includes(f.kind);
+function sendMotors(scale = 1) {
+  const m = [0, 0, 0, 0];
+  for (const f of feats) if (MOTOR(f)) m[f.slot] = Math.round((level[f.id] || 0) / 100 * 255 * scale);
+  send('motors', [0xa0, 0x03, ...m, 0xaa]);
+}
+function sendExtra(f) {
+  const n = level[f.id] || 0;
+  if (f.kind === 'c') send(f.id, f.slot === 4 ? [0xa0, 0x07, n ? 1 : 0, 0, n, 0xff] : [0xa0, 0x0d, 0, 0, n, 0xff]);
+  else send(f.id, [0xa0, f.kind === 'h' ? 0x04 : 0x14, ...(n ? [1, 0, 1, 0xff] : [0, 0, 0, 0])]);
+}
+function reset() {
+  level = {}; pattern = 'Steady'; clearInterval(timer); timer = null;
+  lock?.release?.().catch(() => {}); lock = null;
+  paint();
+}
+function stop() {
+  reset(); queue.clear();
+  sendMotors(0);
+  feats.filter(f => !MOTOR(f)).forEach(sendExtra);
+}
+function setPattern(name) {
+  pattern = name; phase = 0; last = performance.now();
+  clearInterval(timer); timer = null;
+  if (PATTERNS[name]) timer = setInterval(tick, 100);
+  else sendMotors();
+  paint();
+}
+function tick() {
+  const now = performance.now();
+  phase += Math.min(now - last, 500) / 1000 * (.2 + $('speed').value / 100 * 1.8);
+  last = now;
+  sendMotors(PATTERNS[pattern](phase));
+}
+async function awake() {
+  if (lock || !navigator.wakeLock) return;
+  try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); } catch {}
+}
+
+// ---- Screen ----
+function featuresFor(name) {
+  const short = name.replace(/^(J-|JOY\w*-)/i, '');
+  let spec = 'v0';
+  for (const k in MODELS) if (MODELS[k].split(' ').includes(short)) spec = k;
+  const list = spec.split(' ').map(s => ({id: s.split(':')[0], kind: s[0], slot: +s[1], max: +(s.split(':')[1] || 1)}));
+  if ($('all').checked) for (let i = 0; i < 4; i++)
+    if (!list.some(f => MOTOR(f) && f.slot === i)) list.push({id: 'v' + i, kind: 'v', slot: i, max: 1, extra: true});
+  return list;
+}
+function build() {
+  feats = featuresFor(device?.name || '');
+  $('chs').replaceChildren(); $('toggles').replaceChildren();
+  for (const f of feats) {
+    const same = feats.filter(g => g.kind === f.kind && !g.extra);
+    f.label = f.extra ? 'Motor ' + (f.slot + 1) : LABEL[f.kind] + (same.length > 1 ? ' ' + (same.indexOf(f) + 1) : '');
+    if ('hl'.includes(f.kind)) {
+      const b = f.el = document.createElement('button');
+      b.textContent = f.label;
+      b.onclick = () => { level[f.id] = level[f.id] ? 0 : 1; sendExtra(f); paint(); };
+      $('toggles').append(b);
+      continue;
+    }
+    const box = document.createElement('div'), row = document.createElement('div');
+    const lab = document.createElement('label'), out = f.out = document.createElement('output'), r = f.el = document.createElement('input');
+    box.className = 'ch' + (MOTOR(f) && !f.extra ? '' : ' small');
+    r.type = 'range'; r.min = 0; r.max = MOTOR(f) ? 100 : f.max; r.id = lab.htmlFor = 'ch-' + f.id;
+    lab.textContent = f.label;
+    r.oninput = () => {
+      level[f.id] = +r.value; awake(); paint();
+      if (!MOTOR(f)) sendExtra(f); else if (!timer) sendMotors();
+    };
+    row.append(lab, out); box.append(row, r); $('chs').append(box);
+  }
+  paint();
+}
+function paint() {
+  for (const f of feats) {
+    const n = level[f.id] || 0;
+    if (f.out) { f.el.value = n; f.el.style.setProperty('--p', n / f.el.max * 100 + '%'); f.out.textContent = MOTOR(f) ? n + '%' : n ? n + ' of ' + f.max : 'Off'; }
+    else f.el?.setAttribute('aria-pressed', !!n);
+  }
+  for (const b of $('pats').children) b.setAttribute('aria-pressed', b.textContent === pattern);
+  $('speedbox').hidden = pattern === 'Steady';
+  $('speed').style.setProperty('--p', $('speed').value + '%');
+}
+function show(on) {
+  $('start').hidden = on; $('ctl').hidden = $('bar').hidden = $('off').hidden = !on;
+  $('name').textContent = on ? (device.name || 'Device').replace(/^J-/, '') : 'Remote';
+}
+function open() { say(''); level = {}; pattern = 'Steady'; build(); show(true); stop(); }
+
+for (const p in PATTERNS) {
+  const b = document.createElement('button');
+  b.textContent = p; b.onclick = () => { awake(); setPattern(p); };
+  $('pats').append(b);
+}
+$('go').onclick = () => connect(false);
+$('any').onclick = () => connect(true);
+$('stop').onclick = stop;
+$('speed').oninput = paint;
+$('all').onchange = () => { stop(); build(); };
+$('off').onclick = async () => {
+  stop();
+  for (let i = 0; i < 40 && (queue.size || sending); i++) await new Promise(r => setTimeout(r, 50));
+  tx = null; try { device.gatt.disconnect(); } catch {}
+  show(false); 
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden && tx && $('hide').checked) stop(); });
+addEventListener('pagehide', () => { if (tx) stop(); });
+}
+</script>
+</body>
+</html>
