@@ -9,7 +9,7 @@
 :root{color-scheme:dark;--bg:#191320;--panel:#2a2035;--line:#45364f;--ink:#f7f0f4;--dim:#bfaec4;--hot:#ff7a59;--on:#24120d}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
-main{max-width:520px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(128px + env(safe-area-inset-bottom))}
+main{max-width:520px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(168px + env(safe-area-inset-bottom))}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
 h1{font-size:26px;line-height:1.1;margin:0;overflow-wrap:anywhere}
 h2{font-size:15px;font-weight:600;color:var(--dim);margin:26px 0 10px}
@@ -32,12 +32,26 @@ label.row{display:flex;align-items:center;gap:12px;min-height:48px}label.row inp
 ul{padding-left:20px;margin:22px 0 0;color:var(--dim);font-size:15px}li{margin-bottom:8px}
 #bar{position:fixed;inset:auto 0 0;padding:14px 18px calc(14px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
 #bar button{display:block;width:100%;max-width:484px;margin:auto;min-height:72px;font-size:24px;background:var(--ink);color:var(--bg)}
+#tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:22px}#tabs button{padding:0 4px;min-height:44px;font-size:15px}
+#tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.tab>*+*{margin-top:14px}.tab h2{margin:26px 0 0}.tab h2:first-child{margin-top:0}
+#pad,#draw{display:block;width:100%;border-radius:20px;background:var(--panel);touch-action:none}
+#pad{position:relative;height:min(52vh,420px);overflow:hidden}#draw{height:200px}
+#dot{position:absolute;width:72px;height:72px;margin:-36px;border-radius:50%;background:var(--hot);opacity:.35;left:50%;top:100%;pointer-events:none}#pad.on #dot{opacity:1}
+#pad span{position:absolute;color:var(--dim);font-size:14px;pointer-events:none}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wide{width:100%}
+#roll{font-size:22px;font-weight:600;text-align:center;background:var(--panel);border-radius:20px;padding:34px 16px}
+.item{display:flex;align-items:center;gap:8px;margin-bottom:10px}.item b{flex:1;overflow-wrap:anywhere}.item button{padding:0 14px}
+select,input[type=text],input[type=file]{font:inherit;width:100%;min-height:48px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+#now{max-width:484px;margin:0 auto 10px;font-size:15px;display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
+#bar .btns{display:flex;gap:10px;max-width:484px;margin:auto}#bar #stop{flex:1}#bar #rec{width:112px;min-height:72px;font-size:17px;background:var(--panel);color:var(--ink);margin:0}#bar #rec[aria-pressed=true]{background:var(--hot);color:var(--on)}
+.locked .nolock{display:none!important}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-  <header><h1 id="name">Remote</h1><button id="off" hidden>Disconnect</button></header>
+  <header><h1 id="name">Remote</h1><button id="off" class="nolock" hidden>Disconnect</button></header>
   <p id="msg" role="status"></p>
 
   <section id="start">
@@ -47,26 +61,95 @@ ul{padding-left:20px;margin:22px 0 0;color:var(--dim);font-size:15px}li{margin-b
     <ul>
       <li>Force-quit the official app first. Only one app can hold the connection.</li>
       <li>Its name usually starts with “J-”.</li>
-      <li>Nothing is recorded or sent anywhere. It stays between this phone and the device.</li>
+      <li>Nothing is sent anywhere. Patterns you save stay in this browser.</li>
     </ul>
   </section>
 
   <section id="ctl" hidden>
-    <div id="chs"></div>
-    <div id="toggles"></div>
-    <h2>Pattern</h2>
-    <div class="grid" id="pats"></div>
-    <div id="speedbox" class="ch small" style="margin-top:18px" hidden>
-      <div><label for="speed">Pattern speed</label></div>
-      <input type="range" id="speed" min="0" max="100" value="40">
+    <div id="tabs" role="tablist"></div>
+
+    <div class="tab" id="t-sliders">
+      <div id="chs"></div>
+      <div id="toggles"></div>
+      <h2>Pattern</h2>
+      <div class="grid" id="pats"></div>
+      <div id="speedbox" hidden></div>
     </div>
-    <h2>Options</h2>
-    <label class="row"><input type="checkbox" id="hide" checked> Stop when I leave this screen</label>
-    <label class="row" id="allrow"><input type="checkbox" id="all"> Show every motor control</label>
-    <p class="dim">Turn on the second one if a motor has no slider. Extra sliders may do nothing.</p>
+
+    <div class="tab" id="t-pad" hidden>
+      <div id="pad"><span style="left:14px;top:12px">Stronger</span><span style="left:14px;bottom:12px">Steady</span><span style="right:14px;bottom:12px">Faster pulse</span><i id="dot"></i></div>
+      <label class="row"><input type="checkbox" id="hold"> Keep going when I let go</label>
+    </div>
+
+    <div class="tab" id="t-draw" hidden>
+      <p class="dim">Draw a line with your finger. Higher is stronger, and it loops.</p>
+      <canvas id="draw"></canvas>
+      <div id="drawlen"></div>
+      <div class="two"><button class="main" id="drawplay">Play</button><button id="drawsave">Save</button></div>
+    </div>
+
+    <div class="tab" id="t-auto" hidden>
+      <h2>Surprise me</h2>
+      <p class="dim">Random changes, always inside the range you set.</p>
+      <div id="surset"></div>
+      <button class="main wide" id="surgo">Start surprise</button>
+      <h2>Edge</h2>
+      <p class="dim">Builds, drops off, then builds a little higher each round.</p>
+      <div id="edgeset"></div>
+      <div class="two"><button class="main" id="edgego">Start edge</button><button id="edgeback">Back off now</button></div>
+    </div>
+
+    <div class="tab" id="t-sync" hidden>
+      <h2>Music</h2>
+      <p class="dim">Follows the beat from the microphone or a song file. Sound is never saved or sent.</p>
+      <div id="musset"></div>
+      <button class="main wide" id="mic">Listen with the microphone</button>
+      <label for="song" class="dim">Or choose a song file</label>
+      <input type="file" id="song" accept="audio/*">
+      <audio id="player" loop></audio>
+      <h2>Tilt</h2>
+      <p class="dim">Flat is off, upright is strongest.</p>
+      <button class="main wide" id="tilt">Start tilt control</button>
+    </div>
+
+    <div class="tab" id="t-dice" hidden>
+      <div id="roll">Roll to pick a pattern, strength and time</div>
+      <button class="main wide" id="dice">Roll</button>
+      <label class="row"><input type="checkbox" id="again"> Keep rolling by itself</label>
+    </div>
+
+    <div class="tab" id="t-saved" hidden>
+      <p class="dim">Tap Record at the bottom, play with any mode, then tap it again to save.</p>
+      <div id="list"></div>
+    </div>
+
+    <div class="tab" id="t-more" hidden>
+      <div class="nolock">
+        <div id="limset"></div>
+        <p class="dim">No mode can go above this.</p>
+        <h2>Timer</h2>
+        <div class="two" style="margin-top:10px">
+          <select id="mins" aria-label="Timer length"><option value="0">Off</option><option value="1">1 minute</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option></select>
+          <select id="how" aria-label="How the timer ends"><option value="fade">Wind down</option><option value="random">Random moment</option></select>
+        </div>
+        <h2>Motors used by the other modes</h2>
+        <div id="use" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px"></div>
+        <h2>Options</h2>
+        <label class="row"><input type="checkbox" id="hide" checked> Stop when I leave this screen</label>
+        <label class="row"><input type="checkbox" id="all"> Show every motor control</label>
+        <p class="dim">Use that if a motor has no slider. Extra sliders may do nothing.</p>
+      </div>
+      <h2>Hand over the phone</h2>
+      <p class="dim" id="lockinfo">Locks the maximum, timer and options behind a code. Stop always works.</p>
+      <input type="text" id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4-digit code" aria-label="4-digit code">
+      <button class="main wide" id="lock">Lock</button>
+    </div>
   </section>
 </main>
-<div id="bar" hidden><button id="stop">Stop</button></div>
+<div id="bar" hidden>
+  <div id="now"><span id="what"></span><span id="pct"></span></div>
+  <div class="btns"><button id="rec">Record</button><button id="stop">Stop</button></div>
+</div>
 
 <script>
 {
@@ -107,9 +190,18 @@ const PATTERNS = {
 };
 
 let device, tx, feats = [], level = {}, pattern = 'Steady', phase = 0, last = 0, timer, lock;
+let play = null;                    // running mode: {name, step(dt) -> 0..1 or [4 values], end()}
+let lastMotors = '', out = [0, 0, 0, 0];
+let limit = 100, skip = new Set(), clock = null, rec = null, pin = null;
 let sending = false;
 const queue = new Map();            // newest command of each kind wins, so nothing piles up
 
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const rand = (a, b) => a + Math.random() * (b - a);
 const say = t => $('msg').textContent = t;
 
 // ---- Bluetooth ----
@@ -155,12 +247,15 @@ async function flush() {
   while (queue.size && tx) {
     const [key, bytes] = queue.entries().next().value;
     queue.delete(key);
-    try { await write(bytes); fails = 0; }
-    catch (e) {
-      if (!queue.has(key)) queue.set(key, bytes);
-      if (++fails > 4) { queue.clear(); say('The device isn’t responding. Use its own power button to turn it off.'); break; }
+    try {
+      await write(bytes);
+      if (fails > 4) say('');
+      fails = 0;
+    } catch (e) {
+      if (!queue.has(key)) queue.set(key, bytes);   // keep trying, so a Stop is never dropped
+      if (++fails === 5) say('The device isn’t responding. Use its own power button to turn it off.');
     }
-    await new Promise(r => setTimeout(r, 40));
+    await new Promise(r => setTimeout(r, fails > 4 ? 400 : 40));
   }
   sending = false;
 }
@@ -168,45 +263,77 @@ const send = (key, bytes) => { if (tx) { queue.set(key, bytes); flush(); } };
 
 function lost() {
   if (!tx) return;
-  tx = null; queue.clear(); reset();
+  tx = null; queue.clear(); finishRec(); reset(); clearInterval(timer);
   show(false);
   say('Connection lost. If it’s still running, use its own power button.');
 }
 
 // ---- Commands ----
 const MOTOR = f => 'vro'.includes(f.kind);
-function sendMotors(scale = 1) {
-  const m = [0, 0, 0, 0];
-  for (const f of feats) if (MOTOR(f)) m[f.slot] = Math.round((level[f.id] || 0) / 100 * 255 * scale);
-  send('motors', [0xa0, 0x03, ...m, 0xaa]);
+function tick() {
+  const now = performance.now(), dt = Math.min(now - last, 500) / 1000;
+  last = now;
+  let m = [0, 0, 0, 0];
+  if (play) {
+    const v = play.step(dt);
+    if (Array.isArray(v)) m = v.slice();
+    else for (const f of feats) if (MOTOR(f) && !f.extra && !skip.has(f.id)) m[f.slot] = clamp(v || 0);
+  } else {
+    phase += dt * (.2 + P.speed() / 100 * 1.8);
+    const k = PATTERNS[pattern] ? PATTERNS[pattern](phase) : 1;
+    for (const f of feats) if (MOTOR(f)) m[f.slot] = (level[f.id] || 0) / 100 * k;
+  }
+  if (rec) {
+    rec.push(m.map(x => Math.round(x * 100)));
+    if (rec.length >= 6000) finishRec();
+  }
+  let fade = 1;
+  if (clock) {
+    const left = clock.end - now;
+    if (left <= 0) { stop(); say('Time’s up.'); return; }
+    if (clock.how === 'fade') fade = clamp(left / Math.min(30000, clock.total / 3));
+  }
+  out = m.map(x => clamp(x) * limit / 100 * fade);
+  sendMotors();
+  status(now);
+}
+function sendMotors(force) {
+  const bytes = [0xa0, 0x03, ...out.map(x => Math.round(x * 255)), 0xaa], key = bytes.join();
+  if (!force && key === lastMotors) return;
+  lastMotors = key;
+  send('motors', bytes);
 }
 function sendExtra(f) {
-  const n = level[f.id] || 0;
-  if (f.kind === 'c') send(f.id, f.slot === 4 ? [0xa0, 0x07, n ? 1 : 0, 0, n, 0xff] : [0xa0, 0x0d, 0, 0, n, 0xff]);
-  else send(f.id, [0xa0, f.kind === 'h' ? 0x04 : 0x14, ...(n ? [1, 0, 1, 0xff] : [0, 0, 0, 0])]);
+  let n = level[f.id] || 0;
+  if (f.kind === 'c') {
+    if (n) n = Math.min(n, Math.max(1, Math.floor(f.max * limit / 100)));
+    send(f.id, f.slot === 4 ? [0xa0, 0x07, n ? 1 : 0, 0, n, 0xff] : [0xa0, 0x0d, 0, 0, n, 0xff]);
+  } else send(f.id, [0xa0, f.kind === 'h' ? 0x04 : 0x14, ...(n ? [1, 0, 1, 0xff] : [0, 0, 0, 0])]);
 }
+function run(mode) {                // start a mode, replacing whatever was running
+  const old = play; play = null; old?.end?.();
+  for (const f of feats) if (MOTOR(f)) level[f.id] = 0;
+  pattern = 'Steady'; play = mode;
+  awake(); paint();
+}
+function halt() { const old = play; play = null; old?.end?.(); }
 function reset() {
-  level = {}; pattern = 'Steady'; clearInterval(timer); timer = null;
+  halt();
+  level = {}; pattern = 'Steady'; out = [0, 0, 0, 0];
+  clock = null; $('mins').value = 0;
   lock?.release?.().catch(() => {}); lock = null;
   paint();
 }
 function stop() {
+  finishRec();
   reset(); queue.clear();
-  sendMotors(0);
+  sendMotors(true);
   feats.filter(f => !MOTOR(f)).forEach(sendExtra);
+  status(performance.now());
 }
 function setPattern(name) {
-  pattern = name; phase = 0; last = performance.now();
-  clearInterval(timer); timer = null;
-  if (PATTERNS[name]) timer = setInterval(tick, 100);
-  else sendMotors();
-  paint();
-}
-function tick() {
-  const now = performance.now();
-  phase += Math.min(now - last, 500) / 1000 * (.2 + $('speed').value / 100 * 1.8);
-  last = now;
-  sendMotors(PATTERNS[pattern](phase));
+  halt(); pattern = name; phase = 0;
+  paint(); tick();
 }
 async function awake() {
   if (lock || !navigator.wakeLock) return;
@@ -242,11 +369,18 @@ function build() {
     r.type = 'range'; r.min = 0; r.max = MOTOR(f) ? 100 : f.max; r.id = lab.htmlFor = 'ch-' + f.id;
     lab.textContent = f.label;
     r.oninput = () => {
-      level[f.id] = +r.value; awake(); paint();
-      if (!MOTOR(f)) sendExtra(f); else if (!timer) sendMotors();
+      level[f.id] = +r.value; awake();
+      if (MOTOR(f)) { halt(); tick(); } else sendExtra(f);
+      paint();
     };
     row.append(lab, out); box.append(row, r); $('chs').append(box);
   }
+  $('use').replaceChildren(...feats.filter(f => MOTOR(f) && !f.extra).map(f => {
+    const b = document.createElement('button');
+    b.textContent = f.label; b.setAttribute('aria-pressed', !skip.has(f.id));
+    b.onclick = () => { skip.has(f.id) ? skip.delete(f.id) : skip.add(f.id); b.setAttribute('aria-pressed', !skip.has(f.id)); };
+    return b;
+  }));
   paint();
 }
 function paint() {
@@ -255,15 +389,291 @@ function paint() {
     if (f.out) { f.el.value = n; f.el.style.setProperty('--p', n / f.el.max * 100 + '%'); f.out.textContent = MOTOR(f) ? n + '%' : n ? n + ' of ' + f.max : 'Off'; }
     else f.el?.setAttribute('aria-pressed', !!n);
   }
-  for (const b of $('pats').children) b.setAttribute('aria-pressed', b.textContent === pattern);
+  for (const b of $('pats').children) b.setAttribute('aria-pressed', !play && b.textContent === pattern);
   $('speedbox').hidden = pattern === 'Steady';
-  $('speed').style.setProperty('--p', $('speed').value + '%');
 }
 function show(on) {
   $('start').hidden = on; $('ctl').hidden = $('bar').hidden = $('off').hidden = !on;
   $('name').textContent = on ? (device.name || 'Device').replace(/^J-/, '') : 'Remote';
 }
-function open() { say(''); level = {}; pattern = 'Steady'; build(); show(true); stop(); }
+function open() {
+  say(''); level = {}; pattern = 'Steady'; skip.clear(); lastMotors = '';
+  build(); show(true); tab('sliders'); stop();
+  last = performance.now(); clearInterval(timer); timer = setInterval(tick, 100);
+}
+function status(now) {
+  const top = Math.max(...out), busy = play || top > 0;
+  let t = play ? play.name : busy ? (pattern === 'Steady' ? 'Sliders' : pattern) : 'Off';
+  if (rec) t = 'Recording · ' + t;
+  if (clock) t += clock.how === 'random' ? ' · ends by surprise' : ' · ' + Math.floor((clock.end - now) / 60000) + ':' + String(Math.floor((clock.end - now) / 1000) % 60).padStart(2, '0');
+  $('what').textContent = t;
+  $('pct').textContent = Math.round(top * 100) + '%' + (limit < 100 ? ' (max ' + limit + '%)' : '');
+}
+
+// ---- Settings sliders ----
+const P = {};
+function range(box, id, label, min, max, value, show, change) {
+  const d = document.createElement('div'), row = document.createElement('div');
+  const l = document.createElement('label'), o = document.createElement('output'), r = document.createElement('input');
+  d.className = 'ch small'; r.type = 'range'; r.min = min; r.max = max; r.value = value; r.id = l.htmlFor = id; l.textContent = label;
+  o.style.fontSize = '18px';
+  const draw = () => { o.textContent = show(+r.value); r.style.setProperty('--p', (r.value - min) / (max - min) * 100 + '%'); };
+  r.oninput = () => { change?.(+r.value); draw(); };
+  P[id] = v => { if (v !== undefined) { r.value = v; draw(); } return +r.value; };
+  row.append(l, o); d.append(row, r); $(box).append(d); draw();
+}
+const pc = v => v + '%', sec = v => v + ' s';
+range('speedbox', 'speed', 'Pattern speed', 0, 100, 40, pc);
+range('drawlen', 'dlen', 'Loop length', 2, 30, 8, sec);
+range('surset', 'lo', 'Lowest', 0, 100, 15, pc, v => v > P.hi() && P.hi(v));
+range('surset', 'hi', 'Highest', 0, 100, 60, pc, v => v < P.lo() && P.lo(v));
+range('edgeset', 'elen', 'Length of each build', 10, 120, 40, sec);
+range('edgeset', 'epeak', 'First peak', 20, 100, 45, pc);
+range('musset', 'sens', 'Sensitivity', 0, 100, 50, pc);
+limit = clamp(+store.get('remote-limit', 100) || 100, 10, 100);
+range('limset', 'lim', 'Maximum intensity', 10, 100, limit, pc, v => {
+  limit = v; store.set('remote-limit', v);
+  feats.filter(f => f.kind === 'c' && level[f.id]).forEach(sendExtra);
+});
+
+// ---- Tabs ----
+const TABS = {sliders: 'Sliders', pad: 'Pad', draw: 'Draw', auto: 'Auto', sync: 'Sync', dice: 'Dice', saved: 'Saved', more: 'More'};
+function tab(id) {
+  for (const k in TABS) { $('t-' + k).hidden = k !== id; $('tab-' + k).setAttribute('aria-selected', k === id); }
+  if (id === 'draw') sketch();
+  if (id === 'saved') list();
+}
+for (const k in TABS) {
+  const b = document.createElement('button');
+  b.id = 'tab-' + k; b.textContent = TABS[k]; b.setAttribute('role', 'tab'); b.onclick = () => tab(k);
+  $('tabs').append(b);
+}
+
+// ---- Pad ----
+{
+  const pad = $('pad'); let x = 0, y = 0, ph = 0, mode = null;
+  const move = e => {
+    const r = pad.getBoundingClientRect();
+    x = clamp((e.clientX - r.left) / r.width); y = clamp(1 - (e.clientY - r.top) / r.height);
+    $('dot').style.left = x * 100 + '%'; $('dot').style.top = (1 - y) * 100 + '%';
+  };
+  pad.onpointerdown = e => {
+    try { pad.setPointerCapture(e.pointerId); } catch {}
+    move(e); pad.classList.add('on');
+    if (play !== mode || !mode) run(mode = {name: 'Pad', step(dt) {
+      if (x < .12) return y;
+      ph += dt * (.4 + x * 3.6);
+      return y * (ph % 1 < .5 ? 1 : .1);
+    }, end() { pad.classList.remove('on'); }});
+    tick();
+  };
+  pad.onpointermove = e => { if (e.buttons && play === mode) move(e); };
+  pad.onpointerup = pad.onpointercancel = () => { if (!$('hold').checked && mode && play === mode) { halt(); tick(); } };
+}
+
+// ---- Draw ----
+const N = 96;
+let curve = Array.from({length: N}, (_, i) => .5 - .4 * Math.cos(i / N * 2 * Math.PI)), head = 0;
+const looper = (name, pts, secs) => { let t = 0; return {name, step(dt) {
+  t = (t + dt / secs()) % 1; head = t;
+  if ($('t-draw').hidden === false) sketch();
+  return pts[Math.floor(t * pts.length)];
+}, end() { head = 0; }}; };
+function sketch() {
+  const c = $('draw'), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1;
+  if (!w) return;
+  if (c.width !== Math.round(w * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  g.beginPath(); g.moveTo(0, h);
+  curve.forEach((v, i) => g.lineTo(i / (N - 1) * w, h - v * h));
+  g.lineTo(w, h); g.fillStyle = '#ff7a59'; g.fill();
+  if (play?.name === 'Drawing') { g.fillStyle = '#f7f0f4'; g.fillRect(head * w - 1.5, 0, 3, h); }
+}
+{
+  const c = $('draw'); let prev = null;
+  const at = e => {
+    const r = c.getBoundingClientRect(), i = Math.round(clamp((e.clientX - r.left) / r.width) * (N - 1)), v = clamp(1 - (e.clientY - r.top) / r.height);
+    const [j, u] = prev || [i, v], n = Math.abs(i - j);
+    for (let k = 0; k <= n; k++) curve[j + Math.sign(i - j) * k] = n ? u + (v - u) * k / n : v;
+    prev = [i, v]; sketch();
+  };
+  c.onpointerdown = e => { try { c.setPointerCapture(e.pointerId); } catch {} prev = null; at(e); };
+  c.onpointermove = e => { if (e.buttons && prev) at(e); };
+  c.onpointerup = c.onpointercancel = () => prev = null;
+}
+$('drawplay').onclick = () => run(looper('Drawing', curve, P.dlen));
+$('drawsave').onclick = () => keep({kind: 'draw', name: 'Drawing', secs: P.dlen(), f: curve.map(v => Math.round(v * 100))});
+
+// ---- Surprise and edge ----
+$('surgo').onclick = () => {
+  let left = 0, t = 0, from = 0, to = 0, kind, len, hz, v = P.lo() / 100;
+  run({name: 'Surprise', step(dt) {
+    const lo = P.lo() / 100, hi = P.hi() / 100;
+    if ((left -= dt) <= 0) {
+      kind = ['hold', 'ramp', 'pulse', 'wave'][Math.floor(Math.random() * 4)];
+      left = len = rand(2, 9); t = 0; from = v; to = rand(lo, hi); hz = rand(.5, 3);
+    }
+    t += dt;
+    if (kind === 'ramp') v = from + (to - from) * t / len;
+    else if (kind === 'pulse') v = t * hz % 1 < .5 ? to : lo;
+    else if (kind === 'wave') v = lo + (to - lo) * (.5 - .5 * Math.cos(t * hz * Math.PI));
+    else v = to;
+    return v = clamp(v, lo, hi);
+  }});
+};
+{
+  let t = 0, round = 1, rest = 0, mode;
+  const drop = () => { if (rest <= 0) { rest = 10; t = 0; round++; mode.name = 'Edge · round ' + round; } };
+  $('edgego').onclick = () => {
+    t = rest = 0; round = 1;
+    run(mode = {name: 'Edge · round 1', step(dt) {
+      if (rest > 0) { rest -= dt; return 0; }
+      if ((t += dt / P.elen()) >= 1) { drop(); return 0; }
+      const peak = Math.min(1, P.epeak() / 100 + (round - 1) * .07);
+      return .08 + (peak - .08) * t;
+    }});
+  };
+  $('edgeback').onclick = () => { if (mode && play === mode) { drop(); tick(); } };
+}
+
+// ---- Music and tilt ----
+let audio, songNode, songUrl;
+async function music(stream) {
+  audio ||= new (window.AudioContext || window.webkitAudioContext)();
+  await audio.resume();
+  const an = audio.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .3;
+  let src;
+  if (stream) { src = audio.createMediaStreamSource(stream); src.connect(an); }
+  else { src = songNode ||= audio.createMediaElementSource($('player')); src.connect(an); an.connect(audio.destination); }
+  const bins = new Uint8Array(an.frequencyBinCount), n = Math.max(2, Math.round(160 / (audio.sampleRate / 1024)));
+  let top = .25, v = 0;
+  run({name: stream ? 'Microphone' : 'Song', step(dt) {
+    an.getByteFrequencyData(bins);
+    let e = 0; for (let i = 1; i <= n; i++) e += bins[i] / 255 / n;
+    top = Math.max(e, .25, top - dt * .05);                       // adapts to quiet and loud songs
+    const hit = e < .12 ? 0 : clamp(((e / top) - .55) / .45) * (.4 + P.sens() / 100 * 1.2);
+    return v = clamp(Math.max(hit, v - dt * 3));
+  }, end() {
+    stream?.getTracks().forEach(t => t.stop());
+    if (!stream) $('player').pause();
+    try { src.disconnect(); an.disconnect(); } catch {}
+  }});
+}
+$('mic').onclick = async () => {
+  say('');
+  try { await music(await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}})); }
+  catch { say('This browser won’t share the microphone. Try a song file instead.'); }
+};
+$('song').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  say('');
+  halt();
+  if (songUrl) URL.revokeObjectURL(songUrl);
+  $('player').src = songUrl = URL.createObjectURL(f);
+  try { await music(null); await $('player').play(); } catch { stop(); say('Couldn’t play that file.'); }
+  e.target.value = '';
+};
+$('tilt').onclick = async () => {
+  say('');
+  try {
+    if (window.DeviceOrientationEvent?.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') throw 0;
+  } catch { say('Motion access was refused. Reload the page to be asked again.'); return; }
+  let v = 0, seen = 0, began = performance.now();
+  const on = e => { if (e.beta !== null) { v = clamp((Math.abs(e.beta) - 8) / 72); seen = performance.now(); } };
+  addEventListener('deviceorientation', on);
+  const mode = {name: 'Tilt', step() {
+    const now = performance.now();
+    if (!seen && now - began > 3000 && play === mode) { setTimeout(() => play === mode && stop()); say('This browser isn’t sharing motion data.'); }
+    return now - seen < 1000 ? v : 0;                             // no fresh reading means off
+  }, end() { removeEventListener('deviceorientation', on); }};
+  run(mode);
+};
+
+// ---- Dice ----
+$('dice').onclick = function roll() {
+  const names = Object.keys(PATTERNS).filter(p => PATTERNS[p]), p = names[Math.floor(Math.random() * names.length)];
+  const str = Math.round(rand(3, 9)) * 10, secs = Math.round(rand(2, 9)) * 5, hz = rand(.4, 1.8);
+  let t = 0;
+  const say2 = () => $('roll').textContent = p + ' at ' + str + '% · ' + Math.max(0, Math.ceil(secs - t)) + ' s';
+  const mode = {name: 'Dice', step(dt) {
+    t += dt; say2();
+    if (t >= secs) { setTimeout(() => { if (play !== mode) return; if ($('again').checked) roll(); else { halt(); $('roll').textContent = 'Done. Pass the phone and roll again'; } }); return 0; }
+    return PATTERNS[p](t * hz) * str / 100;
+  }};
+  say2(); run(mode);
+};
+
+// ---- Recording and saved patterns ----
+let saved = store.get('remote-saved', []);
+if (!Array.isArray(saved)) saved = [];
+function keep(item) {
+  const n = saved.filter(s => s.kind === item.kind).length + 1;
+  item.name += ' ' + n; saved.unshift(item);
+  say(store.set('remote-saved', saved) ? 'Saved as “' + item.name + '”.' : 'Kept for now, but this browser wouldn’t store it.');
+  const shown = $('msg').textContent;
+  setTimeout(() => $('msg').textContent === shown && say(''), 4000);
+  list();
+}
+function finishRec() {
+  if (!rec) return;
+  const f = rec; rec = null;
+  $('rec').setAttribute('aria-pressed', false); $('rec').textContent = 'Record';
+  const busy = x => x.some(Boolean);
+  while (f.length && !busy(f[0])) f.shift();
+  while (f.length && !busy(f[f.length - 1])) f.pop();
+  if (f.length > 4) keep({kind: 'rec', name: 'Recording', f}); else say('Nothing to save yet.');
+}
+$('rec').onclick = () => {
+  if (rec) return finishRec();
+  rec = []; say(''); $('rec').setAttribute('aria-pressed', true); $('rec').textContent = 'Save';
+};
+function list() {
+  $('list').replaceChildren(...saved.map(s => {
+    const row = document.createElement('div'), b = document.createElement('b'), go = document.createElement('button'), ren = document.createElement('button'), del = document.createElement('button');
+    row.className = 'item';
+    const len = s.kind === 'rec' ? s.f.length / 10 : s.secs;
+    b.textContent = s.name + ' · ' + (len < 60 ? Math.round(len) + ' s' : Math.floor(len / 60) + ' min ' + Math.round(len % 60) + ' s');
+    go.textContent = 'Play'; go.className = 'main';
+    go.onclick = () => {
+      if (s.kind === 'draw') return run(looper(s.name, s.f.map(v => v / 100), () => s.secs));
+      let t = 0; run({name: s.name, step(dt) { t = (t + dt * 10) % s.f.length; return s.f[Math.floor(t)].map(v => v / 100); }});
+    };
+    ren.textContent = 'Rename'; ren.className = 'nolock';
+    ren.onclick = () => {
+      const i = document.createElement('input'); i.type = 'text'; i.maxLength = 40; i.value = s.name; i.setAttribute('aria-label', 'Name');
+      const ok = document.createElement('button'); ok.textContent = 'OK'; ok.className = 'main';
+      ok.onclick = () => { s.name = i.value.trim() || s.name; store.set('remote-saved', saved); list(); };
+      i.onkeydown = e => e.key === 'Enter' && ok.onclick();
+      row.replaceChildren(i, ok); i.focus();
+    };
+    del.textContent = 'Delete'; del.className = 'nolock';
+    del.onclick = () => {
+      if (del.textContent === 'Delete') { del.textContent = 'Sure?'; setTimeout(() => del.textContent = 'Delete', 3000); return; }
+      saved = saved.filter(x => x !== s); store.set('remote-saved', saved); list();
+    };
+    row.append(b, ren, del, go); return row;
+  }));
+  if (!saved.length) $('list').textContent = 'Nothing saved yet.';
+}
+
+// ---- Timer and hand-over ----
+$('mins').onchange = $('how').onchange = () => {
+  const total = $('mins').value * 60000, how = $('how').value;
+  clock = total ? {how, total, end: performance.now() + (how === 'random' ? rand(.3, 1) * total : total)} : null;
+};
+$('lock').onclick = () => {
+  const c = $('code').value.trim();
+  if (!pin) {
+    if (!/^\d{4}$/.test(c)) return say('Choose a 4-digit code first.');
+    pin = c; say('Locked at a maximum of ' + limit + '%.');
+  } else {
+    if (c !== pin) { $('code').value = ''; return say('That’s not the code.'); }
+    pin = null; say('Unlocked.');
+  }
+  $('code').value = ''; document.body.classList.toggle('locked', !!pin);
+  $('lock').textContent = pin ? 'Unlock' : 'Lock';
+  $('lockinfo').textContent = pin ? 'Enter the code to change the maximum, timer or options.' : 'Locks the maximum, timer and options behind a code. Stop always works.';
+};
 
 for (const p in PATTERNS) {
   const b = document.createElement('button');
@@ -273,13 +683,12 @@ for (const p in PATTERNS) {
 $('go').onclick = () => connect(false);
 $('any').onclick = () => connect(true);
 $('stop').onclick = stop;
-$('speed').oninput = paint;
 $('all').onchange = () => { stop(); build(); };
 $('off').onclick = async () => {
   stop();
   for (let i = 0; i < 40 && (queue.size || sending); i++) await new Promise(r => setTimeout(r, 50));
-  tx = null; try { device.gatt.disconnect(); } catch {}
-  show(false); 
+  tx = null; clearInterval(timer); try { device.gatt.disconnect(); } catch {}
+  show(false);
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden && tx && $('hide').checked) stop(); });
 addEventListener('pagehide', () => { if (tx) stop(); });
